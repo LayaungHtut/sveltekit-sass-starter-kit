@@ -1,0 +1,17 @@
+node_modules
+.git
+.data
+.svelte-kit
+build
+release
+test-results
+playwright-report
+.env
+.env.*
+!.env.example
+*.log
+.claude
+.cursor
+.gemini
+.opencode
+.vscode

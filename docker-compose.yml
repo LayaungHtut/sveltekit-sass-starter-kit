@@ -1,0 +1,27 @@
+# Optional local PostgreSQL. SaaSForge runs without it (PGlite is the default for development),
+# but use this when you want to develop against the same server you run in production:
+#
+#   npm run db:up
+#   DATABASE_URL=postgres://saasforge:saasforge@localhost:5432/saasforge
+#
+# Development credentials only — never reuse them for a deployed database.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: saasforge
+      POSTGRES_PASSWORD: saasforge
+      POSTGRES_DB: saasforge
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U saasforge -d saasforge']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
