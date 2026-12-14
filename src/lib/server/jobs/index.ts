@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, lte } from 'drizzle-orm';
 import type { Database } from '$lib/server/db';
 import { backgroundJobs, type JobStatus } from '$lib/server/db/schema';
 import { errorDetails, type Logger } from '$lib/server/logger';
@@ -49,34 +49,17 @@ export function createJobQueue(db: Database, logger: Logger): JobQueue {
 	const claimNext = async (): Promise<JobRecord | null> => {
 		return db.transaction(async (tx) => {
 			const now = new Date();
-			type RawJobRow = {
-				id: string;
-				type: string;
-				payload: Record<string, unknown>;
-				status: JobStatus;
-				attempts: number;
-				max_attempts: number;
-				run_at: string | Date;
-				locked_at: string | Date | null;
-				completed_at: string | Date | null;
-				last_error: string | null;
-			};
-			const rawResult = await tx.execute(sql`
-				SELECT id, type, payload, status, attempts, max_attempts, run_at, locked_at, completed_at, last_error
-				FROM background_jobs
-				WHERE status = 'pending' AND run_at <= ${now}
-				ORDER BY run_at ASC, created_at ASC
-				LIMIT 1
-				FOR UPDATE SKIP LOCKED
-			`);
-			const rows: RawJobRow[] = Array.isArray(rawResult)
-				? (rawResult as RawJobRow[])
-				: ((rawResult as { rows?: RawJobRow[] }).rows ?? []);
+			const [row] = await tx
+				.select()
+				.from(backgroundJobs)
+				.where(and(eq(backgroundJobs.status, 'pending'), lte(backgroundJobs.runAt, now)))
+				.orderBy(asc(backgroundJobs.runAt), asc(backgroundJobs.createdAt))
+				.limit(1)
+				.for('update', { skipLocked: true });
 
-			const row = rows[0];
 			if (!row) return null;
 
-			const nextAttempts = Number(row.attempts) + 1;
+			const nextAttempts = row.attempts + 1;
 			await tx
 				.update(backgroundJobs)
 				.set({
@@ -93,11 +76,11 @@ export function createJobQueue(db: Database, logger: Logger): JobQueue {
 				payload: (row.payload ?? {}) as Record<string, unknown>,
 				status: 'running',
 				attempts: nextAttempts,
-				maxAttempts: Number(row.max_attempts),
-				runAt: new Date(row.run_at),
+				maxAttempts: row.maxAttempts,
+				runAt: row.runAt,
 				lockedAt: now,
-				completedAt: row.completed_at ? new Date(row.completed_at) : null,
-				lastError: row.last_error
+				completedAt: row.completedAt,
+				lastError: row.lastError
 			};
 		});
 	};
