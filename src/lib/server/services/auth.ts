@@ -27,6 +27,7 @@ import { errorDetails } from '$lib/server/logger';
 import { RATE_LIMITS } from '$lib/server/rate-limit';
 import { recordAudit } from './audit';
 import type { AppServices } from './container';
+import { isMfaEnabled } from './mfa';
 import { notifyUser } from './notifications';
 import { userActor, type RequestMeta } from './types';
 
@@ -141,6 +142,66 @@ export async function loginUser(
 		meta
 	});
 	return { user: toSessionUser(user), token, session };
+}
+
+export type LoginOutcome =
+	| { status: 'authenticated'; result: AuthResult }
+	| { status: 'mfa_required'; challengeToken: string; userId: string };
+
+/**
+ * Authenticates email + password and either creates a session immediately or issues a
+ * short-lived MFA challenge token when two-factor authentication is enabled.
+ */
+export async function loginOrChallenge(
+	s: AppServices,
+	input: { email: string; password: string },
+	meta: RequestMeta
+): Promise<LoginOutcome> {
+	if (meta.ip) await s.rateLimiter.enforce(RATE_LIMITS.loginByIp, meta.ip);
+	await s.rateLimiter.enforce(RATE_LIMITS.loginByAccount, input.email);
+
+	const user = await findUserByEmail(s.db, input.email);
+	if (!user) {
+		await verifyAgainstDummy(input.password);
+		throw new UnauthorizedError(INVALID_CREDENTIALS);
+	}
+
+	if (!(await verifyPassword(user.passwordHash, input.password))) {
+		await recordAudit(s.db, {
+			organizationId: null,
+			actor: userActor(user),
+			action: 'auth.login_failed',
+			meta
+		});
+		throw new UnauthorizedError(INVALID_CREDENTIALS);
+	}
+
+	if (needsRehash(user.passwordHash)) {
+		await s.db
+			.update(users)
+			.set({ passwordHash: await hashPassword(input.password) })
+			.where(eq(users.id, user.id));
+	}
+
+	await s.rateLimiter.reset(RATE_LIMITS.loginByAccount, input.email);
+
+	if (await isMfaEnabled(s.db, user.id)) {
+		const challengeToken = await issueAuthToken(s.db, {
+			userId: user.id,
+			purpose: 'mfa_challenge',
+			email: user.email
+		});
+		return { status: 'mfa_required', challengeToken, userId: user.id };
+	}
+
+	const { token, session } = await createSession(s.db, user.id, meta);
+	await recordAudit(s.db, {
+		organizationId: null,
+		actor: userActor(user),
+		action: 'auth.login',
+		meta
+	});
+	return { status: 'authenticated', result: { user: toSessionUser(user), token, session } };
 }
 
 export async function logoutUser(

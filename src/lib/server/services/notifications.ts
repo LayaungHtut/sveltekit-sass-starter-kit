@@ -21,7 +21,9 @@ export interface NotifyInput {
 	link?: string | null;
 }
 
-type NotifyServices = Pick<AppServices, 'db' | 'email' | 'config' | 'logger'>;
+type NotifyServices = Pick<AppServices, 'db' | 'email' | 'config' | 'logger'> & {
+	realtime?: AppServices['realtime'];
+};
 
 export interface DeliveryPreference {
 	inApp: boolean;
@@ -65,7 +67,20 @@ export async function notifyUsers(
 			body: input.body ?? '',
 			link
 		}));
-	if (inAppRows.length > 0) await s.db.insert(notifications).values(inAppRows);
+	if (inAppRows.length > 0) {
+		await s.db.insert(notifications).values(inAppRows);
+		const nowIso = new Date().toISOString();
+		for (const row of inAppRows) {
+			s.realtime?.publish(row.userId, {
+				type: 'notification',
+				title: row.title,
+				body: row.body,
+				link: row.link,
+				category: row.category,
+				createdAt: nowIso
+			});
+		}
+	}
 
 	const emailRecipients = recipients.filter(
 		(user) => user.emailVerifiedAt && preferences.get(user.id)?.email

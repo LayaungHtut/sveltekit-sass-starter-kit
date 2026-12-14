@@ -2,7 +2,21 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](VERSIONING.md).
 
-## [Unreleased]
+## [1.1.0] — 2026-12-14
+
+### Added
+
+- **TOTP MFA & recovery codes**: RFC 6238 authenticator enrollment, single-use hashed recovery codes, `/login/mfa` sign-in challenge, and Security settings UI (`src/lib/server/auth/totp.ts`, `src/lib/server/services/mfa.ts`).
+- **OAuth / social sign-in**: Google and GitHub OAuth 2.0 + PKCE (`S256`) sign-in and verified-email account linking (`/auth/oauth/[provider]`, `src/lib/server/auth/oauth.ts`, `src/lib/server/services/oauth.ts`).
+- **S3-compatible storage driver**: zero-dependency AWS SigV4 driver for S3, Cloudflare R2, MinIO, and Backblaze B2 (`STORAGE_PROVIDER=s3`, `src/lib/server/storage/s3.ts`).
+- **Background job queue**: PostgreSQL-backed queue using `FOR UPDATE SKIP LOCKED` with exponential-backoff retries (`src/lib/server/jobs/index.ts`, `scripts/worker.ts`, `npm run worker`).
+- **Real-time push notifications**: Server-Sent Events stream (`/app/notifications/stream`) and pub/sub hub (`src/lib/server/realtime/index.ts`) wired into the app shell for live unread counts and toast alerts.
+- **Internationalization (i18n)**: typed `en`/`es` message catalogue (`src/lib/i18n/index.ts`), `Accept-Language` + cookie locale resolution, SSR `<html lang>`, `/api/locale`, and `LocaleSwitcher`.
+- **Legal pages**: prerendered `/terms` and `/privacy` starter templates linked in the marketing footer and included in `/sitemap.xml`.
+- Migration `0002_jobs_mfa_oauth` adding `background_jobs`, `user_mfa`, `mfa_recovery_codes`, `oauth_accounts`, and the `mfa_challenge` token purpose.
+- `docs/brand.md`: product identity, the SaaSForge–YOUTHs relationship, where the brand appears and how to replace it.
+- YOUTHs logo files in `static/brand/` and `OrganizationMark.svelte`.
+- `<meta name="theme-color">` for light and dark mode.
 
 ### Changed
 
@@ -11,15 +25,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - Landing page: new hero copy, an "About YOUTHs" section and FAQ entry, an owner column and attribution line in the footer. Docs pages, error pages, the sign-in layout and email footers show the full product name.
 - Transactional emails take their button and link color from `brand.colors.primary`.
 - The product mark and favicon use an indigo-to-blue gradient.
-
-### Added
-
-- `docs/brand.md`: product identity, the SaaSForge–YOUTHs relationship, where the brand appears and how to replace it.
-- YOUTHs logo files in `static/brand/` and `OrganizationMark.svelte`.
-- `<meta name="theme-color">` for light and dark mode.
+- Increased Vitest unit/integration timeouts (`15s` / `60s`) so scrypt and PGlite tests do not flake under heavy parallel CPU load.
 
 ### Upgrading
 
+- Run `npm run db:migrate` to apply `0002_jobs_mfa_oauth`.
 - If you customized `brand.ts`, merge it by hand: rename `twitterHandle` to `social.x`, and add `fullName`, `license`, `organization`, `colors` and `social` (or set `owner` to `null`).
 
 ## [1.0.1] — 2026-09-26

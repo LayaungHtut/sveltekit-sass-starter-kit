@@ -20,7 +20,7 @@ export type AppEnv = 'development' | 'test' | 'production';
 export type DatabaseDriver = 'pglite' | 'postgres';
 export type EmailProvider = 'log' | 'mailbox' | 'resend' | 'postmark';
 export type BillingProviderName = 'none' | 'stripe';
-export type StorageProviderName = 'local' | 'none';
+export type StorageProviderName = 'local' | 's3' | 'none';
 export type RateLimitStore = 'memory' | 'postgres';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -56,10 +56,23 @@ export interface AppConfig {
 	storage: {
 		provider: StorageProviderName;
 		localDir: string;
+		s3: {
+			bucket: string;
+			region: string;
+			accessKeyId: string;
+			secretAccessKey: string;
+			endpoint: string | null;
+			forcePathStyle: boolean;
+			prefix: string | null;
+		} | null;
 	};
 	rateLimit: {
 		store: RateLimitStore;
 		disabled: boolean;
+	};
+	oauth: {
+		google: { clientId: string; clientSecret: string } | null;
+		github: { clientId: string; clientSecret: string } | null;
 	};
 	features: FeatureFlags;
 }
@@ -105,11 +118,23 @@ const envSchema = z.object({
 	STRIPE_SECRET_KEY: z.string().optional(),
 	STRIPE_WEBHOOK_SECRET: z.string().optional(),
 
-	STORAGE_PROVIDER: z.enum(['local', 'none']).optional(),
+	STORAGE_PROVIDER: z.enum(['local', 's3', 'none']).optional(),
 	STORAGE_LOCAL_DIR: z.string().optional(),
+	S3_BUCKET: z.string().optional(),
+	S3_REGION: z.string().optional(),
+	S3_ACCESS_KEY_ID: z.string().optional(),
+	S3_SECRET_ACCESS_KEY: z.string().optional(),
+	S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+	S3_FORCE_PATH_STYLE: booleanish.optional(),
+	S3_PREFIX: z.string().optional(),
 
 	RATE_LIMIT_STORE: z.enum(['memory', 'postgres']).optional(),
-	RATE_LIMIT_DISABLED: booleanish.optional()
+	RATE_LIMIT_DISABLED: booleanish.optional(),
+
+	OAUTH_GOOGLE_CLIENT_ID: z.string().optional(),
+	OAUTH_GOOGLE_CLIENT_SECRET: z.string().optional(),
+	OAUTH_GITHUB_CLIENT_ID: z.string().optional(),
+	OAUTH_GITHUB_CLIENT_SECRET: z.string().optional()
 });
 
 export type RawEnv = Record<string, string | undefined>;
@@ -249,6 +274,51 @@ export function loadConfig(rawEnv: RawEnv, options: LoadConfigOptions): LoadedCo
 		);
 	}
 
+	// --- Storage -----------------------------------------------------------------------------
+	const storageProvider: StorageProviderName = e.STORAGE_PROVIDER ?? 'local';
+	let s3Storage: AppConfig['storage']['s3'] = null;
+	if (storageProvider === 's3') {
+		if (!e.S3_BUCKET) issues.push('S3_BUCKET is required when STORAGE_PROVIDER=s3.');
+		if (!e.S3_REGION) issues.push('S3_REGION is required when STORAGE_PROVIDER=s3.');
+		if (!e.S3_ACCESS_KEY_ID) issues.push('S3_ACCESS_KEY_ID is required when STORAGE_PROVIDER=s3.');
+		if (!e.S3_SECRET_ACCESS_KEY) {
+			issues.push('S3_SECRET_ACCESS_KEY is required when STORAGE_PROVIDER=s3.');
+		}
+		s3Storage = {
+			bucket: e.S3_BUCKET ?? '',
+			region: e.S3_REGION ?? '',
+			accessKeyId: e.S3_ACCESS_KEY_ID ?? '',
+			secretAccessKey: e.S3_SECRET_ACCESS_KEY ?? '',
+			endpoint: e.S3_ENDPOINT ?? null,
+			forcePathStyle: e.S3_FORCE_PATH_STYLE ?? Boolean(e.S3_ENDPOINT),
+			prefix: e.S3_PREFIX ?? null
+		};
+	}
+
+	// --- OAuth -------------------------------------------------------------------------------
+	let googleOAuth: AppConfig['oauth']['google'] = null;
+	if (e.OAUTH_GOOGLE_CLIENT_ID || e.OAUTH_GOOGLE_CLIENT_SECRET) {
+		if (!e.OAUTH_GOOGLE_CLIENT_ID || !e.OAUTH_GOOGLE_CLIENT_SECRET) {
+			issues.push('OAUTH_GOOGLE_CLIENT_ID and OAUTH_GOOGLE_CLIENT_SECRET must both be set.');
+		} else {
+			googleOAuth = {
+				clientId: e.OAUTH_GOOGLE_CLIENT_ID,
+				clientSecret: e.OAUTH_GOOGLE_CLIENT_SECRET
+			};
+		}
+	}
+	let githubOAuth: AppConfig['oauth']['github'] = null;
+	if (e.OAUTH_GITHUB_CLIENT_ID || e.OAUTH_GITHUB_CLIENT_SECRET) {
+		if (!e.OAUTH_GITHUB_CLIENT_ID || !e.OAUTH_GITHUB_CLIENT_SECRET) {
+			issues.push('OAUTH_GITHUB_CLIENT_ID and OAUTH_GITHUB_CLIENT_SECRET must both be set.');
+		} else {
+			githubOAuth = {
+				clientId: e.OAUTH_GITHUB_CLIENT_ID,
+				clientSecret: e.OAUTH_GITHUB_CLIENT_SECRET
+			};
+		}
+	}
+
 	if (issues.length > 0 || !database) throw new ConfigError(issues);
 
 	return {
@@ -267,10 +337,12 @@ export function loadConfig(rawEnv: RawEnv, options: LoadConfigOptions): LoadedCo
 			},
 			billing: { provider: billingProvider, stripe },
 			storage: {
-				provider: e.STORAGE_PROVIDER ?? 'local',
-				localDir: e.STORAGE_LOCAL_DIR ?? '.data/uploads'
+				provider: storageProvider,
+				localDir: e.STORAGE_LOCAL_DIR ?? '.data/uploads',
+				s3: s3Storage
 			},
 			rateLimit: { store: rateLimitStore, disabled: rateLimitDisabled },
+			oauth: { google: googleOAuth, github: githubOAuth },
 			features
 		},
 		warnings

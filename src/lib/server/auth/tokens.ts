@@ -3,12 +3,14 @@ import type { Database } from '$lib/server/db';
 import { authTokens, type AuthTokenPurpose } from '$lib/server/db/schema';
 import { randomToken, sha256Hex } from '$lib/server/crypto';
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 
 export const TOKEN_TTL_MS: Record<AuthTokenPurpose, number> = {
 	email_verification: 24 * HOUR,
 	password_reset: 1 * HOUR,
-	email_change: 24 * HOUR
+	email_change: 24 * HOUR,
+	mfa_challenge: 5 * MINUTE
 };
 
 /**

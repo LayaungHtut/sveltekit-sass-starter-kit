@@ -6,6 +6,7 @@ import {
 	createTransportFromConfig,
 	type EmailService
 } from '$lib/server/email';
+import { createJobQueue, type JobQueue } from '$lib/server/jobs';
 import { createLogger, type Logger } from '$lib/server/logger';
 import {
 	createMemoryStore,
@@ -13,7 +14,9 @@ import {
 	createRateLimiter,
 	type RateLimiter
 } from '$lib/server/rate-limit';
+import { createNotificationBus, type NotificationBus } from '$lib/server/realtime';
 import { createLocalStorage, type StorageProvider } from '$lib/server/storage';
+import { createS3Storage } from '$lib/server/storage/s3';
 
 /**
  * Everything business logic needs from the outside world. Service functions receive this
@@ -29,6 +32,8 @@ export interface AppServices {
 	rateLimiter: RateLimiter;
 	/** `null` when STORAGE_PROVIDER=none (avatar uploads are disabled). */
 	storage: StorageProvider | null;
+	jobs: JobQueue;
+	realtime: NotificationBus;
 }
 
 export interface ServicesHandle {
@@ -44,6 +49,8 @@ export interface ServiceOverrides {
 	billing?: BillingProvider;
 	rateLimiter?: RateLimiter;
 	storage?: StorageProvider | null;
+	jobs?: JobQueue;
+	realtime?: NotificationBus;
 }
 
 export async function createServices(
@@ -77,7 +84,12 @@ export async function createServices(
 			? overrides.storage
 			: config.storage.provider === 'local'
 				? createLocalStorage(config.storage.localDir)
-				: null;
+				: config.storage.provider === 's3' && config.storage.s3
+					? createS3Storage(config.storage.s3)
+					: null;
+
+	const jobs = overrides.jobs ?? createJobQueue(database.db, logger);
+	const realtime = overrides.realtime ?? createNotificationBus();
 
 	const services: AppServices = {
 		config,
@@ -86,7 +98,9 @@ export async function createServices(
 		email,
 		billing: overrides.billing ?? createBillingProviderFromConfig(config.billing),
 		rateLimiter,
-		storage
+		storage,
+		jobs,
+		realtime
 	};
 
 	return { services, database, close: () => database.close() };

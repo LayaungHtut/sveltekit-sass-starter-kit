@@ -5,20 +5,24 @@
 	import OrganizationMark from '$lib/components/brand/OrganizationMark.svelte';
 	import { ExternalLink, Menu, X } from '$lib/components/icons';
 	import Button from '$lib/components/ui/Button.svelte';
+	import LocaleSwitcher from '$lib/components/ui/LocaleSwitcher.svelte';
 	import ThemeToggle from '$lib/components/ui/ThemeToggle.svelte';
 	import { brand } from '$lib/config/brand';
+	import { t } from '$lib/i18n';
 
-	let { children } = $props();
+	let { data, children } = $props();
 	let menuOpen = $state(false);
 
-	const links = [
-		{ label: 'Features', href: resolve('/#features') },
-		{ label: 'Architecture', href: resolve('/#architecture') },
-		{ label: 'Security', href: resolve('/#security') },
-		{ label: 'Pricing', href: resolve('/#pricing') },
-		{ label: 'Docs', href: resolve('/docs') },
-		...(brand.organization ? [{ label: 'About', href: resolve('/#about') }] : [])
-	];
+	const links = $derived([
+		{ label: t(data.locale, 'nav.features'), href: resolve('/#features') },
+		{ label: t(data.locale, 'nav.architecture'), href: resolve('/#architecture') },
+		{ label: t(data.locale, 'nav.security'), href: resolve('/#security') },
+		{ label: t(data.locale, 'nav.pricing'), href: resolve('/#pricing') },
+		{ label: t(data.locale, 'nav.docs'), href: resolve('/docs') },
+		...(brand.organization
+			? [{ label: t(data.locale, 'nav.about'), href: resolve('/#about') }]
+			: [])
+	]);
 
 	const org = brand.organization;
 	const socialLinks = [
@@ -48,9 +52,10 @@
 				</ul>
 			</nav>
 			<div class="ml-auto hidden items-center gap-2 md:flex">
+				<LocaleSwitcher locale={data.locale} />
 				<ThemeToggle />
-				<Button variant="ghost" href={resolve('/login')}>Sign in</Button>
-				<Button href={resolve('/register')}>Try the demo app</Button>
+				<Button variant="ghost" href={resolve('/login')}>{t(data.locale, 'nav.signIn')}</Button>
+				<Button href={resolve('/register')}>{t(data.locale, 'nav.tryDemo')}</Button>
 			</div>
 			<button
 				type="button"
@@ -122,6 +127,8 @@
 					<li>
 						<a href={resolve('/docs/deployment')} class="hover:text-foreground">Deployment</a>
 					</li>
+					<li><a href={resolve('/terms')} class="hover:text-foreground">Terms of Service</a></li>
+					<li><a href={resolve('/privacy')} class="hover:text-foreground">Privacy Policy</a></li>
 				</ul>
 			</div>
 			{#if org}

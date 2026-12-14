@@ -57,6 +57,37 @@
 		<Button type="submit" class="w-full" loading={submit.pending}>Sign in</Button>
 	</form>
 
+	{#if data.oauthProviders.google || data.oauthProviders.github}
+		<div class="relative my-5">
+			<div class="absolute inset-0 flex items-center" aria-hidden="true">
+				<div class="w-full border-t border-border"></div>
+			</div>
+			<div class="relative flex justify-center text-xs uppercase">
+				<span class="bg-card px-2 text-muted-foreground">Or continue with</span>
+			</div>
+		</div>
+		<div class="grid gap-2">
+			{#if data.oauthProviders.google}
+				<Button
+					variant="outline"
+					class="w-full"
+					href={resolve('/auth/oauth/[provider]', { provider: 'google' })}
+				>
+					Continue with Google
+				</Button>
+			{/if}
+			{#if data.oauthProviders.github}
+				<Button
+					variant="outline"
+					class="w-full"
+					href={resolve('/auth/oauth/[provider]', { provider: 'github' })}
+				>
+					Continue with GitHub
+				</Button>
+			{/if}
+		</div>
+	{/if}
+
 	{#if data.demo}
 		<div class="mt-6 rounded-md border border-dashed border-border p-3 text-xs">
 			<p class="font-medium">Development seed accounts</p>

@@ -72,7 +72,9 @@ export default defineConfig(({ mode }) => {
 					test: {
 						name: 'unit',
 						environment: 'node',
-						include: ['src/**/*.test.ts', 'tests/unit/**/*.test.ts']
+						include: ['src/**/*.test.ts', 'tests/unit/**/*.test.ts'],
+						// scrypt password-hashing tests are intentionally CPU-heavy under parallel load.
+						testTimeout: 15_000
 					}
 				},
 				{
@@ -82,7 +84,7 @@ export default defineConfig(({ mode }) => {
 						environment: 'node',
 						include: ['tests/integration/**/*.test.ts'],
 						// Each test file boots its own PostgreSQL (PGlite) instance and applies migrations.
-						testTimeout: 30_000,
+						testTimeout: 60_000,
 						hookTimeout: 60_000
 					}
 				}

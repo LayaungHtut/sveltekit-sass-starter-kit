@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit';
 import { sequence } from '@sveltejs/kit/hooks';
 import { building } from '$app/environment';
+import { DEFAULT_LOCALE, LOCALE_COOKIE, resolveLocale } from '$lib/i18n';
 import { clearSessionCookie, sessionCookieName, setSessionCookie } from '$lib/server/auth/cookies';
 import { validateSessionToken } from '$lib/server/auth/sessions';
 import { ConfigError } from '$lib/server/config';
@@ -24,10 +25,16 @@ export const init: ServerInit = async () => {
 
 const requestContext: Handle = async ({ event, resolve }) => {
 	event.locals.requestId = randomUUID();
+	event.locals.locale = building
+		? DEFAULT_LOCALE
+		: resolveLocale(event.cookies.get(LOCALE_COOKIE), event.request.headers.get('accept-language'));
 	event.locals.user = null;
 	event.locals.session = null;
 	if (!building) await initRuntime();
-	const response = await resolve(event);
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) =>
+			html.replace('<html lang="en">', `<html lang="${event.locals.locale}">`)
+	});
 	trySetHeader(response, 'x-request-id', event.locals.requestId);
 	return response;
 };

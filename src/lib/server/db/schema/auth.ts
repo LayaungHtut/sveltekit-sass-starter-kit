@@ -46,7 +46,8 @@ export const sessions = pgTable(
 export const AUTH_TOKEN_PURPOSES = [
 	'email_verification',
 	'password_reset',
-	'email_change'
+	'email_change',
+	'mfa_challenge'
 ] as const;
 export type AuthTokenPurpose = (typeof AUTH_TOKEN_PURPOSES)[number];
 
@@ -69,7 +70,56 @@ export const authTokens = pgTable(
 		index('auth_tokens_expires_at_idx').on(t.expiresAt),
 		check(
 			'auth_tokens_purpose_check',
-			sql`${t.purpose} in ('email_verification', 'password_reset', 'email_change')`
+			sql`${t.purpose} in ('email_verification', 'password_reset', 'email_change', 'mfa_challenge')`
 		)
+	]
+);
+
+/** TOTP multi-factor authentication enrollment per user. `enabledAt` is null until verified. */
+export const userMfa = pgTable('user_mfa', {
+	userId: uuid('user_id')
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	/** Base32 TOTP secret (or `enc:`-prefixed AES-256-GCM ciphertext when MFA_ENCRYPTION_KEY is set). */
+	secret: text('secret').notNull(),
+	enabledAt: timestamptz('enabled_at'),
+	...timestamps
+});
+
+/** Single-use MFA recovery codes stored as SHA-256 hashes. */
+export const mfaRecoveryCodes = pgTable(
+	'mfa_recovery_codes',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		codeHash: text('code_hash').notNull(),
+		usedAt: timestamptz('used_at'),
+		createdAt: timestamptz('created_at').notNull().defaultNow()
+	},
+	(t) => [index('mfa_recovery_codes_user_id_idx').on(t.userId)]
+);
+
+export const OAUTH_PROVIDERS = ['google', 'github'] as const;
+export type OAuthProviderName = (typeof OAUTH_PROVIDERS)[number];
+
+/** External OAuth/social identities linked to a local user account. */
+export const oauthAccounts = pgTable(
+	'oauth_accounts',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		provider: text('provider', { enum: OAUTH_PROVIDERS }).notNull(),
+		providerAccountId: text('provider_account_id').notNull(),
+		email: text('email'),
+		createdAt: timestamptz('created_at').notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('oauth_accounts_provider_account_unique').on(t.provider, t.providerAccountId),
+		index('oauth_accounts_user_id_idx').on(t.userId),
+		check('oauth_accounts_provider_check', sql`${t.provider} in ('google', 'github')`)
 	]
 );

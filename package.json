@@ -1,7 +1,7 @@
 {
 	"name": "saasforge",
 	"private": true,
-	"version": "1.0.1",
+	"version": "1.1.0",
 	"description": "SaaSForge by YOUTHs: production-ready SaaS infrastructure for SvelteKit, with authentication, organizations, permissions, APIs and tests.",
 	"author": "YOUTHs (https://github.com/YOUTHsOrg)",
 	"type": "module",
@@ -33,6 +33,7 @@
 		"db:down": "docker compose down",
 		"billing:set-plan": "tsx scripts/billing-set-plan.ts",
 		"maintenance:cleanup": "tsx scripts/cleanup.ts",
+		"worker": "tsx scripts/worker.ts",
 		"licenses": "tsx scripts/licenses.ts",
 		"release": "tsx scripts/release.ts",
 		"verify": "npm run check && npm run lint && npm run test && npm run build",

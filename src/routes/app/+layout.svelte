@@ -9,6 +9,8 @@
 	import UserMenu from '$lib/components/app/UserMenu.svelte';
 	import VerifyEmailBanner from '$lib/components/app/VerifyEmailBanner.svelte';
 	import { Bell, Menu, Search, X } from '$lib/components/icons';
+	import LocaleSwitcher from '$lib/components/ui/LocaleSwitcher.svelte';
+	import { toasts } from '$lib/stores/toast.svelte';
 
 	let { data, children } = $props();
 
@@ -17,12 +19,30 @@
 
 	afterNavigate(() => mobileNav?.close());
 
-	// Refresh unread counts and invitations while the tab is visible.
+	// Live notification push via SSE, plus a 60s fallback refresh while the tab is visible.
 	$effect(() => {
 		const interval = setInterval(() => {
 			if (document.visibilityState === 'visible') invalidate('app:shell');
 		}, 60_000);
-		return () => clearInterval(interval);
+
+		let stream: EventSource | null = null;
+		if (data.features.notifications && typeof EventSource !== 'undefined') {
+			stream = new EventSource(resolve('/app/notifications/stream'));
+			stream.addEventListener('notification', (event) => {
+				try {
+					const payload = JSON.parse((event as MessageEvent<string>).data) as { title?: string };
+					if (payload.title) toasts.info(payload.title);
+				} catch {
+					// Ignore malformed event payloads.
+				}
+				invalidate('app:shell');
+			});
+		}
+
+		return () => {
+			clearInterval(interval);
+			stream?.close();
+		};
 	});
 
 	const SEGMENT_LABELS: Record<string, string> = {
@@ -132,6 +152,7 @@
 				<span class="sr-only sm:hidden">Search</span>
 				<kbd class="hidden font-mono text-[10px] sm:inline">{isMac ? '⌘' : 'Ctrl'} K</kbd>
 			</button>
+			<LocaleSwitcher locale={data.locale} class="hidden sm:inline-flex" />
 			{#if data.features.notifications}
 				<a
 					href={resolve('/app/notifications')}
